@@ -2,6 +2,7 @@
 name = "scroll-snap"
 version = "0.3.0"
 edition = "2021"
+license = "MIT"
 description = "Screenshots, scrolling captures and screen recordings for Windows"
 
 [[bin]]

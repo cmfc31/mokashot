@@ -115,3 +115,7 @@ It is written in Rust on plain Win32, Direct2D and DirectWrite through the [`win
 `SCROLLSNAP_THEME` set to `light` or `dark` overrides the Windows theme, and `SCROLLSNAP_SHOW_BARS` lets the program's own bars show up in captures. After a crash, `%TEMP%\ScrollSnap-error.txt` says where it happened.
 
 </details>
+
+## License
+
+[MIT](LICENSE)
