@@ -1,0 +1,20 @@
+ScrollSnap: screenshots, scrolling captures and screen recordings for Windows
+
+Run "ScrollSnap Setup.exe". It installs for you only and needs no administrator rights.
+Windows may say it protected your PC, because the program isn't signed. Click "More info", then "Run anyway".
+ScrollSnap waits in the tray, next to the clock. Right-click its icon for the menu and Settings.
+
+  Ctrl+Shift+S   Screenshot: drag an area, or click a window
+  Ctrl+Shift+L   Scrolling capture: drag over the part that scrolls, scroll it, then press Done
+  Ctrl+Shift+R   Record an area: press again to start, and again to stop
+
+Recording needs ffmpeg. Everything else works without it. To install it, open Terminal, run this,
+then exit ScrollSnap from the tray and start it again:
+
+  winget install Gyan.FFmpeg
+
+If it closes by itself, please send back the file ScrollSnap-error.txt. To find it, type %TEMP% in
+the address bar of File Explorer. Say what you were doing, and which Windows version, how many
+monitors and what display scaling (Settings > System > Display) you have.
+
+To remove it, open Windows Settings > Apps > Installed apps, and uninstall ScrollSnap.
