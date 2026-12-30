@@ -169,7 +169,7 @@ impl Feed {
     /// Opens the devices and the pipe; ffmpeg may connect once this returns.
     /// `microphone` is None for no microphone, or a device name, empty for the default.
     pub fn start(system: bool, microphone: Option<String>) -> Feed {
-        let path = format!(r"\\.\pipe\ScrollSnap-{}-{}", std::process::id(), now());
+        let path = format!(r"\\.\pipe\Mokashot-{}-{}", std::process::id(), now());
         let (state, stop) = (Arc::new(State::default()), Arc::new(AtomicBool::new(false)));
         let (ready, wait) = mpsc::channel();
         let (p, s, e) = (path.clone(), state.clone(), stop.clone());
@@ -208,7 +208,7 @@ fn run(path: &str, system: bool, microphone: Option<String>, state: &State, stop
         let mut line = Timeline::new();
         let mut bytes = Vec::new();
         #[cfg(feature = "sync-test")]
-        let test_tone = std::env::var("SCROLLSNAP_TEST_TONE").ok();
+        let test_tone = std::env::var("MOKASHOT_TEST_TONE").ok();
         #[cfg(feature = "sync-test")]
         let mut toned = None;
         while !stop.load(Relaxed) {

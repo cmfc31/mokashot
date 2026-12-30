@@ -102,7 +102,7 @@ pub struct Editor {
 
 pub fn open(image: Arc<Image>, on_close: impl FnOnce() + 'static) -> HWND {
     let work = { let c = ui::cursor(); ui::work_area(IRect::new(c.0, c.1, 1, 1)) };
-    let title = format!("{} × {} – ScrollSnap", image.w, image.h);
+    let title = format!("{} × {} – Mokashot", image.w, image.h);
     let (iw, ih) = (image.w as f32, image.h as f32);
     let e = Editor {
         doc: Document::new(image), tool: Tool::Select, picked: None, typing: None, crop: Rect::default(), drag: Drag::None, zoom: 1.0, fitted: true, pos: (0.0, 0.0),
@@ -216,7 +216,7 @@ impl Editor {
 
     fn changed_image(&mut self, hwnd: HWND) {
         self.picked = None;
-        let t = format!("{} × {} – ScrollSnap", self.doc.image.w, self.doc.image.h);
+        let t = format!("{} × {} – Mokashot", self.doc.image.w, self.doc.image.h);
         unsafe { let _ = SetWindowTextW(hwnd, &HSTRING::from(t)); }
         if self.fitted { self.fit(hwnd); } else { self.settle(hwnd); }
         ui::redraw(hwnd);

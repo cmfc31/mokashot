@@ -40,7 +40,7 @@ pub fn open() -> HWND {
     let work = ui::work_area(IRect::new(c.0, c.1, 1, 1));
     let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     let me = SettingsWindow { page: 0, listening: None, refused: None, surface: None, controls: Controls::default() };
-    let hwnd = ui::create("ScrollSnap settings", style, WINDOW_EX_STYLE(0), IRect::new(work.x, work.y, 300, 300), Box::new(me));
+    let hwnd = ui::create("Mokashot settings", style, WINDOW_EX_STYLE(0), IRect::new(work.x, work.y, 300, 300), Box::new(me));
     ui::style_title(hwnd);
     unsafe {
         let s = ui::scale(hwnd);
@@ -221,7 +221,7 @@ impl SettingsWindow {
                 let r = self.label(p, 4, "Frames per second", "");
                 c.choice(p, FPS, Rect::new(r.right() - 160.0, r.y + 12.0, 160.0, 32.0), &["30", "60"], (s.fps == 60) as usize);
                 let r = self.row(5);
-                if record::ffmpeg().is_none() { p.text("Recording needs ffmpeg.exe next to ScrollSnap.exe or on the PATH.", Font::Small, Rect::new(r.x, r.y + 4.0, r.w, 20.0), Align::Left, t.record); }
+                if record::ffmpeg().is_none() { p.text("Recording needs ffmpeg.exe next to Mokashot.exe or on the PATH.", Font::Small, Rect::new(r.x, r.y + 4.0, r.w, 20.0), Align::Left, t.record); }
             }
             _ => {
                 switch(0, STARTUP, "Start with Windows", "Waits in the tray until a shortcut is pressed", settings::startup_command().is_some());

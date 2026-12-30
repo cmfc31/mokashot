@@ -78,7 +78,7 @@ const LIGHT: Theme = Theme {
 };
 
 pub fn theme() -> &'static Theme {
-    let light = match std::env::var("SCROLLSNAP_THEME").as_deref() {
+    let light = match std::env::var("MOKASHOT_THEME").as_deref() {
         Ok("light") => true,
         Ok("dark") => false,
         _ => {

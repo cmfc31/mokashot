@@ -79,6 +79,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
+name = "mokashot"
+version = "0.3.1"
+dependencies = [
+ "embed-resource",
+ "serde",
+ "serde_json",
+ "windows",
+ "windows-numerics",
+]
+
+[[package]]
 name = "proc-macro2"
 version = "1.0.113"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -103,17 +114,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cfcb3a22ef46e85b45de6ee7e79d063319ebb6594faafcf1c225ea92ab6e9b92"
 dependencies = [
  "semver",
-]
-
-[[package]]
-name = "scroll-snap"
-version = "0.3.0"
-dependencies = [
- "embed-resource",
- "serde",
- "serde_json",
- "windows",
- "windows-numerics",
 ]
 
 [[package]]

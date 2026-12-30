@@ -53,8 +53,8 @@ impl Default for Settings {
             shot_key: "Ctrl+Shift+S".into(),
             scroll_key: "Ctrl+Shift+L".into(),
             record_key: "Ctrl+Shift+R".into(),
-            image_folder: known(&FOLDERID_Pictures).join("ScrollSnap"),
-            video_folder: known(&FOLDERID_Videos).join("ScrollSnap"),
+            image_folder: known(&FOLDERID_Pictures).join("Mokashot"),
+            video_folder: known(&FOLDERID_Videos).join("Mokashot"),
             copy_after_capture: true,
             auto_scroll: false,
             ocr: false,
@@ -138,7 +138,7 @@ const RUN: windows::core::PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVers
 pub fn startup_command() -> Option<String> {
     let mut v = [0u16; 1024];
     let mut n = size_of_val(&v) as u32;
-    unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN, w!("ScrollSnap"), RRF_RT_REG_SZ, None, Some(v.as_mut_ptr() as *mut _), Some(&mut n)).ok().ok()?; }
+    unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN, w!("Mokashot"), RRF_RT_REG_SZ, None, Some(v.as_mut_ptr() as *mut _), Some(&mut n)).ok().ok()?; }
     Some(String::from_utf16_lossy(&v[..v.iter().position(|c| *c == 0)?]))
 }
 
@@ -147,9 +147,9 @@ pub fn start_with_windows(program: Option<&Path>) {
     unsafe {
         if let Some(p) = program {
             let v: Vec<u16> = format!("\"{}\"", p.display()).encode_utf16().chain([0]).collect();
-            let _ = RegSetKeyValueW(HKEY_CURRENT_USER, RUN, w!("ScrollSnap"), REG_SZ.0, Some(v.as_ptr() as *const _), (v.len() * 2) as u32);
+            let _ = RegSetKeyValueW(HKEY_CURRENT_USER, RUN, w!("Mokashot"), REG_SZ.0, Some(v.as_ptr() as *const _), (v.len() * 2) as u32);
         } else {
-            let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, &HSTRING::from("ScrollSnap"));
+            let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, &HSTRING::from("Mokashot"));
         }
     }
 }

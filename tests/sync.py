@@ -2,14 +2,14 @@
 Takes over the mouse for half a minute. Build and run:
 
     cargo build --features sync-test --target-dir target/sync
-    python tests/sync.py target/sync/debug/ScrollSnap.exe
+    python tests/sync.py target/sync/debug/Mokashot.exe
 """
 import os,sys,json,struct,glob,shutil,tempfile,tkinter as tk,ctypes as C
 from win import *
 k=C.windll.kernel32
 def now():
     a,b=C.c_int64(),C.c_int64(); k.QueryPerformanceCounter(C.byref(a)); k.QueryPerformanceFrequency(C.byref(b)); return a.value*10_000_000//b.value
-run=tempfile.mkdtemp(); shutil.copy(sys.argv[1],run+'/ScrollSnap.exe'); out=run+'/out'; os.makedirs(out)
+run=tempfile.mkdtemp(); shutil.copy(sys.argv[1],run+'/Mokashot.exe'); out=run+'/out'; os.makedirs(out)
 tone=run+'/tone.txt'; open(tone,'w').write('0')
 keys={"shot_key":"Ctrl+Alt+Shift+F9","scroll_key":"Ctrl+Alt+Shift+F10","record_key":"Ctrl+Alt+Shift+F11"}
 r=tk.Tk(); r.overrideredirect(1); r.attributes('-topmost',1); r.geometry('640x400+1500+300'); r.configure(bg='black'); r.update()
@@ -23,7 +23,7 @@ def flash():
     r.configure(bg='white'); r.update(); open(tone,'w').write(str(now())); pump(.2); r.configure(bg='black'); r.update()
 for fmt in ('Mp4','WebM'):
     json.dump(dict(keys,format=fmt,video_folder=out,image_folder=out,system_sound=True),open(run+'/settings.json','w'))
-    p=subprocess.Popen([run+'/ScrollSnap.exe'],env=dict(os.environ,SCROLLSNAP_TEST_TONE=tone)); time.sleep(.6)
+    p=subprocess.Popen([run+'/Mokashot.exe'],env=dict(os.environ,MOKASHOT_TEST_TONE=tone)); time.sleep(.6)
     hot(); wait(p.pid,'area'); u.SetCursorPos(1500,300); time.sleep(.1); u.mouse_event(2,0,0,0,0); u.SetCursorPos(1800,500); time.sleep(.1); u.SetCursorPos(2140,700); time.sleep(.1); u.mouse_event(4,0,0,0,0)
     h=wait(p.pid,'recording'); pump(1); hot(); pump(1.5); flash(); pump(.8)
     click(h,226,24); pump(1.2); flash(); pump(.3); click(h,226,24); pump(1.5); flash(); pump(.8)   # the middle flash happens while paused

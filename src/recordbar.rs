@@ -49,7 +49,7 @@ pub fn open(area: IRect, done: impl FnOnce(Option<PathBuf>) + 'static) -> HWND {
         area, stage: Stage::Ready, recorder: Default::default(), outcome: Default::default(), note: String::new(), clock: "00:00".into(), paused: false,
         surface: None, controls: Controls::default(), outline: Outline::new(area, AMBER), done: Some(Box::new(done)),
     };
-    let hwnd = ui::create("ScrollSnap recording", WS_POPUP, ui::FLOATING, IRect::new(area.x, area.y, 10, 10), Box::new(bar));
+    let hwnd = ui::create("Mokashot recording", WS_POPUP, ui::FLOATING, IRect::new(area.x, area.y, 10, 10), Box::new(bar));
     ui::style_floating(hwnd);
     place(hwnd, area, SIZE.1);
     unsafe {

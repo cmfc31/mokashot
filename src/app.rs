@@ -57,11 +57,11 @@ fn notify(what: NOTIFY_ICON_MESSAGE, balloon: Option<(&str, NOTIFY_ICON_INFOTIP_
         let mut n = NOTIFYICONDATAW { cbSize: size_of::<NOTIFYICONDATAW>() as u32, hWnd: handle(HWND_TRAY.get()), uID: 1, uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP, uCallbackMessage: TRAY, ..Default::default() };
         let module = GetModuleHandleW(None).unwrap_or_default();
         n.hIcon = LoadImageW(Some(module.into()), PCWSTR(1 as *const u16), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED).map(|h| HICON(h.0)).unwrap_or_default();
-        copy_into(&mut n.szTip, "ScrollSnap");
+        copy_into(&mut n.szTip, "Mokashot");
         if let Some((text, kind)) = balloon {
             n.uFlags |= NIF_INFO;
             n.dwInfoFlags = kind;
-            copy_into(&mut n.szInfoTitle, "ScrollSnap");
+            copy_into(&mut n.szInfoTitle, "Mokashot");
             copy_into(&mut n.szInfo, text);
         }
         let _ = Shell_NotifyIconW(what, &n);
@@ -215,7 +215,7 @@ fn dark_menus() {
 pub fn run() {
     dark_menus();
     let restarted = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
-    let h = ui::create("ScrollSnap", WS_POPUP, WS_EX_TOOLWINDOW, IRect::default(), Box::new(Tray { restarted }));
+    let h = ui::create("Mokashot", WS_POPUP, WS_EX_TOOLWINDOW, IRect::default(), Box::new(Tray { restarted }));
     HWND_TRAY.set(h.0 as isize);
     notify(NIM_ADD, None);
     set_shortcuts(true);

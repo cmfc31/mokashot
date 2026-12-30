@@ -1,5 +1,5 @@
 //! Installs for one person, without administrator rights, and removes again. The installer is
-//! this program built with the "setup" feature, carrying the finished ScrollSnap.exe inside.
+//! this program built with the "setup" feature, carrying the finished Mokashot.exe inside.
 
 use crate::settings;
 use crate::ui;
@@ -13,19 +13,19 @@ use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-const ENTRY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\ScrollSnap");
+const ENTRY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Mokashot");
 
-pub fn folder() -> PathBuf { settings::known(&FOLDERID_LocalAppData).join("Programs\\ScrollSnap") }
-fn program() -> PathBuf { folder().join("ScrollSnap.exe") }
-fn start_menu() -> PathBuf { settings::known(&FOLDERID_Programs).join("ScrollSnap.lnk") }
-fn desktop() -> PathBuf { settings::known(&FOLDERID_Desktop).join("ScrollSnap.lnk") }
+pub fn folder() -> PathBuf { settings::known(&FOLDERID_LocalAppData).join("Programs\\Mokashot") }
+fn program() -> PathBuf { folder().join("Mokashot.exe") }
+fn start_menu() -> PathBuf { settings::known(&FOLDERID_Programs).join("Mokashot.lnk") }
+fn desktop() -> PathBuf { settings::known(&FOLDERID_Desktop).join("Mokashot.lnk") }
 
 fn same(a: &Path, b: &Path) -> bool { a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy()) }
 
-/// The copy of ScrollSnap waiting in the tray, whichever folder it runs from.
+/// The copy of Mokashot waiting in the tray, whichever folder it runs from.
 fn running() -> Option<(HWND, u32, PathBuf)> {
     unsafe {
-        let hwnd = FindWindowW(w!("ScrollSnapWindow"), w!("ScrollSnap")).ok()?;
+        let hwnd = FindWindowW(w!("MokashotWindow"), w!("Mokashot")).ok()?;
         let mut id = 0;
         GetWindowThreadProcessId(hwnd, Some(&mut id));
         let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id).ok()?;
@@ -48,7 +48,7 @@ fn close_installed_copy() -> Result<(), String> {
         ui::close(hwnd);
         let gone = WaitForSingleObject(p, 15_000) == WAIT_OBJECT_0;
         let _ = CloseHandle(p);
-        if gone { Ok(()) } else { Err("ScrollSnap is still running. Exit it from the tray, then try again.".into()) }
+        if gone { Ok(()) } else { Err("Mokashot is still running. Exit it from the tray, then try again.".into()) }
     }
 }
 
@@ -70,10 +70,10 @@ fn ours_starts_with_windows() -> bool {
 }
 
 pub fn uninstall(quiet: bool) -> Result<(), String> {
-    let say = |text: &str, how| unsafe { MessageBoxW(None, &HSTRING::from(text), w!("Remove ScrollSnap"), how | MB_SETFOREGROUND) };
+    let say = |text: &str, how| unsafe { MessageBoxW(None, &HSTRING::from(text), w!("Remove Mokashot"), how | MB_SETFOREGROUND) };
     if !quiet {
         let busy = if installed_copy_runs() { "\n\nIt is running and will be closed. Save any picture you still have open first." } else { "" };
-        let text = format!("Remove ScrollSnap and its settings? Your captures and recordings are kept.{busy}");
+        let text = format!("Remove Mokashot and its settings? Your captures and recordings are kept.{busy}");
         if say(&text, MB_YESNO | MB_ICONQUESTION) != IDYES { return Ok(()); }
     }
     if let Err(e) = close_installed_copy().and_then(|_| remove()) {
@@ -82,16 +82,16 @@ pub fn uninstall(quiet: bool) -> Result<(), String> {
     }
     if !quiet {
         let left = if folder().exists() { format!(" Files that aren't part of it are still in {}.", folder().display()) } else { String::new() };
-        say(&format!("ScrollSnap was removed.{left}"), MB_ICONINFORMATION);
+        say(&format!("Mokashot was removed.{left}"), MB_ICONINFORMATION);
     }
     Ok(())
 }
 
 fn remove() -> Result<(), String> {
     // A running program can't be deleted, only moved, so this one goes to the temporary folder.
-    let away = std::env::temp_dir().join(format!("ScrollSnap-removed-{}.exe", std::process::id()));
+    let away = std::env::temp_dir().join(format!("Mokashot-removed-{}.exe", std::process::id()));
     let _ = std::env::set_current_dir(std::env::temp_dir());
-    if program().exists() { std::fs::rename(program(), away).map_err(|e| format!("ScrollSnap.exe couldn't be removed: {e}"))?; }
+    if program().exists() { std::fs::rename(program(), away).map_err(|e| format!("Mokashot.exe couldn't be removed: {e}"))?; }
     for shortcut in [start_menu(), desktop()] { remove_shortcut(&shortcut); }
     if ours_starts_with_windows() { settings::start_with_windows(None); }
     unsafe { let _ = RegDeleteTreeW(HKEY_CURRENT_USER, ENTRY); }
@@ -142,7 +142,7 @@ mod installer {
         };
         let number = |name: PCWSTR, value: u32| unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, ENTRY, name, REG_DWORD.0, Some(&value as *const u32 as *const _), 4).ok() };
         let exe = program().display().to_string();
-        text(w!("DisplayName"), "ScrollSnap".into())?;
+        text(w!("DisplayName"), "Mokashot".into())?;
         text(w!("DisplayVersion"), env!("CARGO_PKG_VERSION").into())?;
         text(w!("DisplayIcon"), exe.clone())?;
         text(w!("InstallLocation"), folder().display().to_string())?;
@@ -155,15 +155,15 @@ mod installer {
 
     fn install(on_desktop: bool, startup: bool) -> Result<(), String> {
         close_installed_copy()?;
-        let failed = |e: std::io::Error| format!("ScrollSnap couldn't be written to {}: {e}", folder().display());
+        let failed = |e: std::io::Error| format!("Mokashot couldn't be written to {}: {e}", folder().display());
         std::fs::create_dir_all(folder()).map_err(failed)?;
         // Written beside the old one first, so a full disk can't leave half a program behind.
-        let new = folder().join("ScrollSnap.new");
+        let new = folder().join("Mokashot.new");
         if let Err(e) = std::fs::write(&new, PROGRAM).and_then(|_| std::fs::rename(&new, program())) {
             let _ = std::fs::remove_file(&new);
             return Err(failed(e));
         }
-        let text = |e: windows::core::Error| format!("ScrollSnap was copied, but Windows refused the rest: {}", e.message());
+        let text = |e: windows::core::Error| format!("Mokashot was copied, but Windows refused the rest: {}", e.message());
         shortcut(&start_menu()).map_err(text)?;
         if on_desktop { shortcut(&desktop()).map_err(text)?; } else { remove_shortcut(&desktop()); }
         if startup { settings::start_with_windows(Some(&program())); } else if ours_starts_with_windows() { settings::start_with_windows(None); }
@@ -176,13 +176,13 @@ mod installer {
     pub fn run(args: &[&str]) -> i32 {
         let (on_desktop, startup) = (desktop().exists(), settings::startup_command().is_some());
         if args == ["--quiet"] {
-            return match install(on_desktop, startup) { Ok(()) => 0, Err(e) => { let _ = std::fs::write(std::env::temp_dir().join("ScrollSnap-error.txt"), e); 2 } };
+            return match install(on_desktop, startup) { Ok(()) => 0, Err(e) => { let _ = std::fs::write(std::env::temp_dir().join("Mokashot-error.txt"), e); 2 } };
         }
         let me = Setup { update: program().exists(), desktop: on_desktop, startup, done: false, copied: false, other: false, surface: None, controls: Controls::default() };
         let c = ui::cursor();
         let work = ui::work_area(IRect::new(c.0, c.1, 1, 1));
         let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-        let hwnd = ui::create("ScrollSnap setup", style, WINDOW_EX_STYLE(0), IRect::new(work.x, work.y, 300, 300), Box::new(me));
+        let hwnd = ui::create("Mokashot setup", style, WINDOW_EX_STYLE(0), IRect::new(work.x, work.y, 300, 300), Box::new(me));
         ui::style_title(hwnd);
         unsafe {
             let s = ui::scale(hwnd);
@@ -204,8 +204,8 @@ mod installer {
                 STARTUP => self.startup ^= true,
                 INSTALL => {
                     if installed_copy_runs() {
-                        let text = w!("ScrollSnap is running and will be closed. Save any picture you still have open first.");
-                        if unsafe { MessageBoxW(Some(hwnd), text, w!("ScrollSnap setup"), MB_OKCANCEL | MB_ICONINFORMATION) } != IDOK { return; }
+                        let text = w!("Mokashot is running and will be closed. Save any picture you still have open first.");
+                        if unsafe { MessageBoxW(Some(hwnd), text, w!("Mokashot setup"), MB_OKCANCEL | MB_ICONINFORMATION) } != IDOK { return; }
                     }
                     match install(self.desktop, self.startup) {
                         Ok(()) => { self.done = true; self.other = running().is_some(); self.controls.clear_focus(); }
@@ -214,7 +214,7 @@ mod installer {
                 }
                 OPEN => match std::process::Command::new(program()).current_dir(folder()).spawn() {
                     Ok(_) => ui::close(hwnd),
-                    Err(e) => ui::problem(&format!("ScrollSnap couldn't be started: {e}")),
+                    Err(e) => ui::problem(&format!("Mokashot couldn't be started: {e}")),
                 },
                 COPY => self.copied = image::copy_text(FFMPEG).is_ok(),
                 CLOSE => ui::close(hwnd),
@@ -242,7 +242,7 @@ mod installer {
             c.begin();
             p.fill(Rect::new(0.0, 0.0, SIZE.0 + 1.0, SIZE.1 + 1.0), t.surface);
             if !self.done {
-                title(if self.update { "Update ScrollSnap" } else { "Install ScrollSnap" });
+                title(if self.update { "Update Mokashot" } else { "Install Mokashot" });
                 line(54.0, "Screenshots, scrolling captures and screen recordings", Font::Body, t.second);
                 for (i, (id, label, on)) in [(DESKTOP, "Desktop shortcut", self.desktop), (STARTUP, "Start with Windows", self.startup)].into_iter().enumerate() {
                     let r = row(i as f32);
@@ -255,7 +255,7 @@ mod installer {
                 buttons(INSTALL, if self.update { "Update" } else { "Install" }, true, "Cancel");
                 return;
             }
-            title("ScrollSnap is installed");
+            title("Mokashot is installed");
             line(54.0, "It waits in the tray, next to the clock.", Font::Body, t.second);
             let s = settings::read(&folder());
             for (i, (name, keys)) in [("Screenshot", s.shot_key), ("Scrolling capture", s.scroll_key), ("Record", s.record_key)].into_iter().enumerate() {
@@ -270,7 +270,7 @@ mod installer {
                 c.button(p, COPY, Rect::new(SIZE.0 - 28.0 - 76.0, 201.0, 76.0, 32.0), Look::Raised, None, if self.copied { "Copied" } else { "Copy" }, "", true);
             }
             if self.other { line(240.0, "Another copy is running. Exit it from the tray before you open this one.", Font::Small, t.record); }
-            buttons(OPEN, "Open ScrollSnap", !self.other, "Close");
+            buttons(OPEN, "Open Mokashot", !self.other, "Close");
         }
     }
 

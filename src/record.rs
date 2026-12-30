@@ -79,7 +79,7 @@ pub fn choose(format: Format, w: i32, h: i32) -> Encoder {
     let works = |e: &Encoder| {
         // AMD pads other widths and only leaves a note to crop them, which not every player reads.
         if e.name == "av1_amf" && w % 16 != 0 { return false; }
-        let file = std::env::temp_dir().join(format!("ScrollSnap-probe-{}-{}.mkv", std::process::id(), e.name));
+        let file = std::env::temp_dir().join(format!("Mokashot-probe-{}-{}.mkv", std::process::id(), e.name));
         let filter = if e.filter.is_empty() { "format=nv12" } else { e.filter };
         let made = command(&format!("-f lavfi -i testsrc2=s={w}x{h}:r=30 -frames:v 6 -vf {filter} -c:v {} {} \"{}\"", e.name, e.args, file.display()))
             .output().is_ok_and(|o| o.status.success());
@@ -131,7 +131,7 @@ pub struct Sound { pub no_system: bool, pub no_microphone: bool, pub silent_micr
 
 impl Recorder {
     pub fn start(mut plan: Plan) -> Result<Recorder, String> {
-        if ffmpeg().is_none() { return Err("Recording needs ffmpeg.exe. Put it next to ScrollSnap.exe or on the PATH.".into()); }
+        if ffmpeg().is_none() { return Err("Recording needs ffmpeg.exe. Put it next to Mokashot.exe or on the PATH.".into()); }
         plan.area.w &= !1; // video needs even sizes
         plan.area.h &= !1;
         let encoder = choose(plan.format, plan.area.w, plan.area.h);

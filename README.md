@@ -2,17 +2,17 @@
 
 <img src="docs/icon.png" width="72" alt="">
 
-# ScrollSnap
+# Mokashot
 
 **Scrolling screenshots, an editor and screen recording for Windows, made in Rust.**
 
 One small native program with no watermark, no account and no Electron.
 
-[**Download the installer**](https://github.com/cmfc31/scroll-snap/releases/latest) · [Shortcuts](#shortcuts) · [Build it yourself](#build-it-yourself)
+[**Download the installer**](https://github.com/cmfc31/mokashot/releases/latest) · [Shortcuts](#shortcuts) · [Build it yourself](#build-it-yourself)
 
 </div>
 
-![Scrolling a list by hand while ScrollSnap stitches it into one tall picture, then opening it in the editor](docs/scrolling-capture.gif)
+![Scrolling a list by hand while Mokashot stitches it into one tall picture, then opening it in the editor](docs/scrolling-capture.gif)
 
 ## What it does
 
@@ -26,19 +26,19 @@ One small native program with no watermark, no account and no Electron.
 
 ## Install
 
-1. Download `ScrollSnap.Setup.exe` from the [latest release](https://github.com/cmfc31/scroll-snap/releases/latest) and run it. It needs no administrator rights.
+1. Download `Mokashot.Setup.exe` from the [latest release](https://github.com/cmfc31/mokashot/releases/latest) and run it. It needs no administrator rights.
 2. Windows may say it protected your PC, because the program isn't signed. Click **More info**, then **Run anyway**.
-3. ScrollSnap waits in the tray, next to the clock.
+3. Mokashot waits in the tray, next to the clock.
 
-Recording also needs [ffmpeg](https://ffmpeg.org). Everything else works without it. Install it, then restart ScrollSnap:
+Recording also needs [ffmpeg](https://ffmpeg.org). Everything else works without it. Install it, then restart Mokashot:
 
 ```powershell
 winget install Gyan.FFmpeg
 ```
 
-To remove ScrollSnap, use **Installed apps** in Windows Settings. Your captures and recordings stay.
+To remove Mokashot, use **Installed apps** in Windows Settings. Your captures and recordings stay.
 
-It is made and tested on Windows 11. If something breaks on your setup, please [open an issue](https://github.com/cmfc31/scroll-snap/issues).
+It is made and tested on Windows 11. If something breaks on your setup, please [open an issue](https://github.com/cmfc31/mokashot/issues).
 
 ## Shortcuts
 
@@ -78,12 +78,12 @@ You can change them in Settings.
 <details>
 <summary>Command line</summary>
 
-    ScrollSnap --shot x,y,w,h out.png
-    ScrollSnap --scroll x,y,w,h out.png             (by itself, to the end)
-    ScrollSnap --scroll-by-hand x,y,w,h out.png
-    ScrollSnap --record x,y,w,h seconds out.mp4     (or out.webm)
-    ScrollSnap --ocr in.png out.json
-    ScrollSnap --edit in.png
+    Mokashot --shot x,y,w,h out.png
+    Mokashot --scroll x,y,w,h out.png             (by itself, to the end)
+    Mokashot --scroll-by-hand x,y,w,h out.png
+    Mokashot --record x,y,w,h seconds out.mp4     (or out.webm)
+    Mokashot --ocr in.png out.json
+    Mokashot --edit in.png
 
 </details>
 
@@ -94,7 +94,7 @@ You can change them in Settings.
 You need [Rust](https://rustup.rs) and the Visual Studio C++ build tools.
 
 ```powershell
-.\build.ps1          # dist\ScrollSnap.exe
+.\build.ps1          # dist\Mokashot.exe
 .\build.ps1 -Test    # runs the tests first
 .\build.ps1 -Share   # the installer
 ```
@@ -112,7 +112,7 @@ It is written in Rust on plain Win32, Direct2D and DirectWrite through the [`win
 - `setup.rs` installer and uninstaller; `settings.rs`, `settings_window.rs` settings
 - `tests\sync.py` measures sound against picture in real recordings and is run by hand; `res\icon.py` draws the icon
 
-`SCROLLSNAP_THEME` set to `light` or `dark` overrides the Windows theme, and `SCROLLSNAP_SHOW_BARS` lets the program's own bars show up in captures. After a crash, `%TEMP%\ScrollSnap-error.txt` says where it happened.
+`MOKASHOT_THEME` set to `light` or `dark` overrides the Windows theme, and `MOKASHOT_SHOW_BARS` lets the program's own bars show up in captures. After a crash, `%TEMP%\Mokashot-error.txt` says where it happened.
 
 </details>
 

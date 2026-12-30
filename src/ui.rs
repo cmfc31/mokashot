@@ -40,7 +40,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
 pub fn create(title: &str, style: WINDOW_STYLE, ex: WINDOW_EX_STYLE, r: IRect, handler: Box<dyn Handler>) -> HWND {
     unsafe {
         let module = GetModuleHandleW(None).unwrap();
-        let class = w!("ScrollSnapWindow");
+        let class = w!("MokashotWindow");
         let wc = WNDCLASSEXW {
             cbSize: size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(proc), hInstance: module.into(), lpszClassName: class,
             style: CS_DBLCLKS, hIcon: LoadIconW(Some(module.into()), PCWSTR(1 as *const u16)).unwrap_or_default(), ..Default::default()
@@ -92,8 +92,8 @@ pub fn style_floating(hwnd: HWND) {
 }
 
 pub fn hide_from_capture(hwnd: HWND) {
-    // Set SCROLLSNAP_SHOW_BARS to take pictures of the bars themselves.
-    if std::env::var_os("SCROLLSNAP_SHOW_BARS").is_none() { unsafe { let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE); } }
+    // Set MOKASHOT_SHOW_BARS to take pictures of the bars themselves.
+    if std::env::var_os("MOKASHOT_SHOW_BARS").is_none() { unsafe { let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE); } }
 }
 
 /// Repaints a whole window through an off-screen surface.
@@ -315,7 +315,7 @@ pub fn run_messages() {
 }
 
 pub fn problem(text: &str) {
-    unsafe { MessageBoxW(None, &HSTRING::from(text), w!("ScrollSnap"), MB_ICONWARNING | MB_SETFOREGROUND); }
+    unsafe { MessageBoxW(None, &HSTRING::from(text), w!("Mokashot"), MB_ICONWARNING | MB_SETFOREGROUND); }
 }
 
 /// The outline around the area being captured. Clicks go through it and captures don't show it.

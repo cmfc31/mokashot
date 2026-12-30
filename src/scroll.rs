@@ -183,7 +183,7 @@ pub fn open(area: IRect, auto: bool, done: impl FnOnce(Option<Image>) + 'static)
     let shared = Arc::new(Shared::default());
     shared.auto.store(auto, Relaxed);
     let panel = Panel { shared: shared.clone(), surface: None, controls: Controls::default(), cancelled: false, done: Some(Box::new(done)), automatic: auto, outline: Outline::new(area, AMBER) };
-    let hwnd = ui::create("ScrollSnap scrolling capture", WS_POPUP, ui::FLOATING, IRect::new(area.x, area.y, 10, 10), Box::new(panel));
+    let hwnd = ui::create("Mokashot scrolling capture", WS_POPUP, ui::FLOATING, IRect::new(area.x, area.y, 10, 10), Box::new(panel));
     ui::style_floating(hwnd);
     let s = ui::scale(hwnd);
     let (w, h, gap) = ((SIZE.0 * s) as i32, (SIZE.1 * s) as i32, (12.0 * s) as i32);

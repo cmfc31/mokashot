@@ -30,7 +30,7 @@ use windows::Win32::UI::WindowsAndMessaging::PostQuitMessage;
 fn main() {
     // Leave a trace if something goes wrong: the program has no console to print to.
     std::panic::set_hook(Box::new(|p| {
-        let _ = std::fs::write(std::env::temp_dir().join("ScrollSnap-error.txt"), format!("{p}\n{}", std::backtrace::Backtrace::force_capture()));
+        let _ = std::fs::write(std::env::temp_dir().join("Mokashot-error.txt"), format!("{p}\n{}", std::backtrace::Backtrace::force_capture()));
     }));
     unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); }
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -45,12 +45,12 @@ fn start(args: Vec<String>) {
         let code = match command(&args.iter().map(String::as_str).collect::<Vec<_>>()) {
             Ok(true) => 0,
             Ok(false) => 64,
-            Err(e) => { let _ = std::fs::write(std::env::temp_dir().join("ScrollSnap-error.txt"), e); 2 }
+            Err(e) => { let _ = std::fs::write(std::env::temp_dir().join("Mokashot-error.txt"), e); 2 }
         };
         std::process::exit(code);
     }
     unsafe {
-        let _one = CreateMutexW(None, true, w!("ScrollSnap.SingleInstance"));
+        let _one = CreateMutexW(None, true, w!("Mokashot.SingleInstance"));
         if GetLastError() == ERROR_ALREADY_EXISTS { return; }
         app::run();
     }

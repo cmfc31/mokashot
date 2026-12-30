@@ -70,7 +70,7 @@ pub fn open(hint: &'static str, done: impl FnOnce(Option<(IRect, Image)>) + 'sta
     let windows = visible_windows();
     let mut p = Picker { desktop: d, shot, dim, back, windows, hint, mouse: (c.0 - d.x, c.1 - d.y), from: None, area: IRect::default(), done: Some(Box::new(done)) };
     p.area = p.window_at(p.mouse);
-    let hwnd = ui::create("ScrollSnap area", WS_POPUP, WINDOW_EX_STYLE(WS_EX_TOPMOST.0 | WS_EX_TOOLWINDOW.0), d, Box::new(p));
+    let hwnd = ui::create("Mokashot area", WS_POPUP, WINDOW_EX_STYLE(WS_EX_TOPMOST.0 | WS_EX_TOOLWINDOW.0), d, Box::new(p));
     unsafe {
         let _ = ShowWindow(hwnd, SW_SHOW);
         let _ = SetForegroundWindow(hwnd);
