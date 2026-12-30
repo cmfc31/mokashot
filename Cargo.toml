@@ -3,7 +3,13 @@ name = "mokashot"
 version = "0.3.1"
 edition = "2021"
 license = "MIT"
-description = "Screenshots, scrolling captures and screen recordings for Windows"
+description = "A quick screenshot and video recording utility for Windows, with static and scrolling screenshots"
+repository = "https://github.com/cmfc31/mokashot"
+readme = "README.md"
+keywords = ["screenshot", "scrolling", "screen-recorder", "capture", "windows"]
+categories = ["multimedia::images", "multimedia::video"]
+# The pictures in the README are loaded from the repository.
+include = ["/src", "/res/app.*", "/build.rs", "/README.md", "/LICENSE"]
 
 [[bin]]
 name = "Mokashot"

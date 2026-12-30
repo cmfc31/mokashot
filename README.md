@@ -101,7 +101,7 @@ You can change them in Settings, along with the theme, folders, sound, format an
 
 ## Build it yourself
 
-You need [Rust](https://rustup.rs) and the Visual Studio C++ build tools.
+You need [Rust](https://rustup.rs) and the Visual Studio C++ build tools. `cargo install mokashot` builds the program from [crates.io](https://crates.io/crates/mokashot), or from a copy of this repository:
 
 ```powershell
 .\build.ps1          # dist\Mokashot.exe
