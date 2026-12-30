@@ -139,15 +139,15 @@ impl Picker {
                 let t = p.theme;
                 let f = |v: i32| v as f32 / s;
                 let r = Rect::new(f(a.x), f(a.y), f(a.w), f(a.h));
-                p.outline(r.grow(1.0), 0.0, 1.5, AMBER);
+                p.outline(r.grow(1.0), 0.0, 1.5, ACCENT);
                 // Heavier corners, like the trim marks on a print.
                 let n = 14f32.min(r.w / 3.0).min(r.h / 3.0);
                 for (x, sx) in [(r.x, 1.0), (r.right(), -1.0)] {
-                    for (y, sy) in [(r.y, 1.0), (r.bottom(), -1.0)] { p.polyline(&[(x, y + n * sy), (x, y), (x + n * sx, y)], false, Some(3.0), AMBER); }
+                    for (y, sy) in [(r.y, 1.0), (r.bottom(), -1.0)] { p.polyline(&[(x, y + n * sy), (x, y), (x + n * sx, y)], false, Some(3.0), ACCENT); }
                 }
                 let l = Rect::new(f(lx), f(ly), f(size), f(size));
                 let c = l.w / cells as f32;
-                p.outline(Rect::new(l.x + c * 7.0, l.y + c * 7.0, c, c).grow(1.0), 0.0, 1.0, AMBER);
+                p.outline(Rect::new(l.x + c * 7.0, l.y + c * 7.0, c, c).grow(1.0), 0.0, 1.0, ACCENT);
                 let strip = Rect::new(l.x, l.bottom(), l.w, f(label));
                 p.fill(strip, t.surface);
                 p.outline(Rect::new(l.x, l.y, l.w, l.h + strip.h).grow(1.0), 3.0, 1.0, t.muted);

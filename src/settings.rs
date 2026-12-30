@@ -11,6 +11,9 @@ use windows::Win32::UI::Shell::{FOLDERID_Pictures, FOLDERID_Videos, SHGetKnownFo
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Format { Mp4, WebM }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Theme { Windows, Light, Dark }
+
 impl Format {
     pub fn extension(self) -> &'static str { match self { Format::Mp4 => ".mp4", Format::WebM => ".webm" } }
 }
@@ -24,6 +27,7 @@ pub struct Settings {
     pub image_folder: PathBuf,
     pub video_folder: PathBuf,
     pub copy_after_capture: bool,
+    pub close_after_copy: bool,
     pub auto_scroll: bool,
     pub ocr: bool,
     pub format: Format,
@@ -32,6 +36,13 @@ pub struct Settings {
     pub microphone: bool,
     /// Empty means whichever microphone Windows uses by default.
     pub microphone_name: String,
+    pub theme: Theme,
+    /// The last color picked in the editor beyond the ready ones, as 0xRRGGBB.
+    pub own_color: Option<u32>,
+    /// How the last text in the editor was set.
+    pub text_size: f32,
+    pub line_size: f32,
+    pub text_outline: bool,
 }
 
 pub fn known(id: &GUID) -> PathBuf {
@@ -56,6 +67,7 @@ impl Default for Settings {
             image_folder: known(&FOLDERID_Pictures).join("Mokashot"),
             video_folder: known(&FOLDERID_Videos).join("Mokashot"),
             copy_after_capture: true,
+            close_after_copy: true,
             auto_scroll: false,
             ocr: false,
             format: Format::Mp4,
@@ -63,6 +75,11 @@ impl Default for Settings {
             system_sound: true,
             microphone: false,
             microphone_name: String::new(),
+            theme: Theme::Windows,
+            own_color: None,
+            text_size: 28.0,
+            line_size: 5.0,
+            text_outline: false,
         }
     }
 }
@@ -84,6 +101,9 @@ pub fn get() -> Settings {
         c.get_or_insert_with(|| read(&program_folder())).clone()
     })
 }
+
+/// Asked for on every repaint, so this doesn't copy the rest.
+pub fn theme() -> Theme { CURRENT.with_borrow_mut(|c| c.get_or_insert_with(|| read(&program_folder())).theme) }
 
 pub fn change(f: impl FnOnce(&mut Settings)) -> std::io::Result<()> {
     let mut s = get();
@@ -166,6 +186,11 @@ mod tests {
     }
     #[test]
     fn plain_letters_are_refused() { assert!(key_name(0, 0x41).is_none() && key_name(4, 0x41).is_none()); }
+    #[test]
+    fn older_files_get_new_settings() {
+        let s: Settings = serde_json::from_str(r#"{"copy_after_capture": false}"#).unwrap();
+        assert!(s.close_after_copy && !s.copy_after_capture && s.theme == Theme::Windows);
+    }
     #[test]
     fn nonsense_is_refused() { assert!(parse_key("Ctrl+").is_none() && parse_key("Ctrl+Banana").is_none()); }
 }

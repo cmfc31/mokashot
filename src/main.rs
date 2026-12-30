@@ -58,7 +58,7 @@ fn start(args: Vec<String>) {
 
 /// Script use:  --shot x,y,w,h out.png    --scroll x,y,w,h out.png    --scroll-by-hand x,y,w,h out.png
 ///              --record x,y,w,h seconds out.mp4|webm
-///              --ocr in.png out.json     --edit in.png    --settings    --uninstall [--quiet]
+///              --ocr in.png out.txt      --edit in.png    --settings    --uninstall [--quiet]
 fn command(a: &[&str]) -> Result<bool, String> {
     let area = |s: &str| IRect::parse(s).ok_or("The area must be x,y,width,height".to_string());
     let text = |e: windows::core::Error| e.message();
@@ -90,7 +90,7 @@ fn command(a: &[&str]) -> Result<bool, String> {
         ["--ocr", from, to] => {
             let i = image::load(Path::new(from)).map_err(text)?;
             let lines = std::thread::scope(|s| s.spawn(|| ocr::read(&i)).join()).map_err(|_| "Text recognition stopped")?.map_err(text)?;
-            std::fs::write(to, ocr::to_json(&lines, i.w, i.h)).map_err(|e| e.to_string())?;
+            std::fs::write(to, lines.join("\n")).map_err(|e| e.to_string())?;
         }
         ["--edit", from] => {
             let i = image::load(Path::new(from)).map_err(text)?;

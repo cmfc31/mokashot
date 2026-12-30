@@ -2,7 +2,8 @@
 
 use crate::gfx::*;
 use crate::image::IRect;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::time::Instant;
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
@@ -27,6 +28,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
     }
     let slot = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const Slot;
     if slot.is_null() { return DefWindowProcW(hwnd, msg, w, l); }
+    if msg == WM_TIMER && w.0 == FRAME_TIMER { let _ = KillTimer(Some(hwnd), FRAME_TIMER); redraw(hwnd); return LRESULT(0); }
     if msg == WM_NCDESTROY {
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
         drop(Box::from_raw(slot as *mut Slot));
@@ -52,6 +54,18 @@ pub fn create(title: &str, style: WINDOW_STYLE, ex: WINDOW_EX_STYLE, r: IRect, h
 }
 
 pub fn scale(hwnd: HWND) -> f32 { unsafe { GetDpiForWindow(hwnd).max(96) as f32 / 96.0 } }
+
+/// Has every window of this program take on the current theme.
+pub fn restyle_all() {
+    unsafe extern "system" fn each(hwnd: HWND, _: LPARAM) -> windows::core::BOOL {
+        // Posted, because the window that asked for this is still busy.
+        let _ = PostMessageW(Some(hwnd), WM_THEMECHANGED, WPARAM(0), LPARAM(0));
+        redraw(hwnd);
+        true.into()
+    }
+    unsafe { let _ = EnumThreadWindows(windows::Win32::System::Threading::GetCurrentThreadId(), Some(each), LPARAM(0)); }
+}
+
 pub fn redraw(hwnd: HWND) { unsafe { let _ = InvalidateRect(Some(hwnd), None, false); } }
 pub fn close(hwnd: HWND) { unsafe { let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)); } }
 pub fn client(hwnd: HWND) -> (i32, i32) { let mut r = RECT::default(); unsafe { let _ = GetClientRect(hwnd, &mut r); } (r.right, r.bottom) }
@@ -96,6 +110,54 @@ pub fn hide_from_capture(hwnd: HWND) {
     if std::env::var_os("MOKASHOT_SHOW_BARS").is_none() { unsafe { let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE); } }
 }
 
+// ---- Movement. Nothing runs between animations: a paint that isn't finished moving asks for one more. ----
+
+const FRAME_TIMER: usize = 0x72;
+thread_local! { static MOVING: Cell<bool> = const { Cell::new(false) }; }
+
+/// Called while painting: paint again shortly.
+pub fn keep_moving() { MOVING.set(true); }
+
+/// Whether Windows is set to show animations.
+pub fn animated() -> bool {
+    let mut on = windows::core::BOOL(1);
+    unsafe { let _ = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(&mut on as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)); }
+    on.as_bool()
+}
+
+/// Starts quickly and settles gently.
+pub fn ease_out(t: f32) -> f32 { 1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3) }
+
+struct Track { key: u32, from: f32, to: f32, start: Instant, seen: u64 }
+
+/// Values on their way to where they should be.
+#[derive(Default)]
+struct Motion { tracks: Vec<Track>, paint: u64 }
+
+impl Motion {
+    fn begin(&mut self) {
+        self.paint += 1;
+        let now = self.paint;
+        self.tracks.retain(|t| t.seen + 1 >= now); // forget what is no longer shown
+    }
+
+    /// The value of `key` now, and whether it is still moving. Something newly shown starts at `first`.
+    fn go(&mut self, key: u32, first: f32, to: f32, ms: f32, now: Instant, still: bool) -> (f32, bool) {
+        let paint = self.paint;
+        let i = self.tracks.iter().position(|t| t.key == key).unwrap_or_else(|| {
+            self.tracks.push(Track { key, from: first, to, start: now, seen: paint });
+            self.tracks.len() - 1
+        });
+        let t = &mut self.tracks[i];
+        t.seen = paint;
+        let value = |t: &Track| { let p = now.duration_since(t.start).as_secs_f32() * 1000.0 / ms; if p >= 1.0 { t.to } else { t.from + (t.to - t.from) * ease_out(p) } };
+        if t.to != to { t.from = value(t); t.to = to; t.start = now; }
+        if still { t.from = to; }
+        let v = value(t);
+        (v, v != to)
+    }
+}
+
 /// Repaints a whole window through an off-screen surface.
 pub fn paint(hwnd: HWND, surface: &mut Option<Surface>, prepare: impl FnOnce(&mut Surface), f: impl FnOnce(&Painter)) {
     unsafe {
@@ -106,7 +168,9 @@ pub fn paint(hwnd: HWND, surface: &mut Option<Surface>, prepare: impl FnOnce(&mu
             if surface.as_ref().map(|s| (s.dib.w, s.dib.h)) != Some((w as usize, h as usize)) { *surface = Surface::new(w as usize, h as usize).ok(); }
             if let Some(s) = surface {
                 prepare(s);
+                MOVING.set(false);
                 s.draw(scale(hwnd), f);
+                if MOVING.replace(false) { SetTimer(Some(hwnd), FRAME_TIMER, USER_TIMER_MINIMUM, None); }
                 let _ = BitBlt(dc, 0, 0, w, h, Some(s.dib.dc), 0, 0, SRCCOPY);
             }
         }
@@ -128,12 +192,40 @@ pub struct Controls {
     tracking: bool,
     items: RefCell<Vec<(u32, Rect, &'static str)>>,
     pub tip: Option<u32>,
+    motion: RefCell<Motion>,
+    still: bool,
 }
+
+// What an animated value belongs to, together with a control's id.
+const HOVER: u32 = 0;
+const PLACE: u32 = 1;
+const APPEAR: u32 = 2;
 
 const TIP_TIMER: usize = 0x71;
 
 impl Controls {
-    pub fn begin(&self) { self.items.borrow_mut().clear(); }
+    /// Controls without animations, for windows that must not distract or cost time.
+    pub fn still() -> Controls { Controls { still: true, ..Default::default() } }
+
+    pub fn begin(&self) { self.items.borrow_mut().clear(); self.motion.borrow_mut().begin(); }
+
+    fn go(&self, id: u32, what: u32, first: f32, to: f32, ms: f32) -> f32 {
+        // Windows is only asked about animations while something could move.
+        let mut m = self.motion.borrow_mut();
+        let (v, moving) = m.go(id * 4 + what, first, to, ms, Instant::now(), self.still);
+        if !moving { return v; }
+        if !animated() { return m.go(id * 4 + what, first, to, ms, Instant::now(), true).0; }
+        keep_moving();
+        v
+    }
+
+    /// How much a control is lit up by the pointer, from 0 to 1.
+    pub fn warmth(&self, id: u32) -> f32 { let on = self.is_hot(id) as u32 as f32; self.go(id, HOVER, on, on, 110.0) }
+
+    /// From 0 to 1 after something starts being shown.
+    pub fn appear(&self, id: u32) -> f32 { self.go(id, APPEAR, 0.0, 1.0, 130.0) }
+
+    fn slide(&self, id: u32, to: f32) -> f32 { self.go(id, PLACE, to, to, 160.0) }
 
     pub fn add(&self, id: u32, r: Rect, tip: &'static str) { self.items.borrow_mut().push((id, r, tip)); }
 
@@ -141,7 +233,7 @@ impl Controls {
     pub fn is_pressed(&self, id: u32) -> bool { self.pressed == Some(id) && self.hot == Some(id) }
     pub fn over_any(&self) -> bool { self.hot.is_some() }
 
-    fn at(&self, p: (f32, f32)) -> Option<u32> { self.items.borrow().iter().rev().find(|i| i.1.contains(p)).map(|i| i.0) }
+    pub fn at(&self, p: (f32, f32)) -> Option<u32> { self.items.borrow().iter().rev().find(|i| i.1.contains(p)).map(|i| i.0) }
 
     /// Feeds a message to the controls. Returns the control that was activated.
     pub fn message(&mut self, hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> Option<u32> {
@@ -204,7 +296,7 @@ impl Controls {
     pub fn keyboard_focus(&self) -> Option<u32> { if self.by_keyboard { self.focus } else { None } }
 
     fn focus_ring(&self, p: &Painter, id: u32, r: Rect, radius: f32) {
-        if self.by_keyboard && self.focus == Some(id) { p.outline(r.grow(2.0), radius + 2.0, 1.5, p.theme.accent_ink); }
+        if self.by_keyboard && self.focus == Some(id) { p.outline(r.grow(2.0), radius + 2.0, 1.5, p.theme.text); }
     }
 
     /// A button with an icon, a label, or both.
@@ -212,11 +304,11 @@ impl Controls {
     pub fn button(&self, p: &Painter, id: u32, r: Rect, look: Look, icon: Option<Icon>, label: &str, tip: &'static str, enabled: bool) {
         let t = p.theme;
         if enabled { self.add(id, r, tip); }
-        let (hot, down) = (enabled && self.is_hot(id), enabled && self.is_pressed(id));
+        let (warm, down) = (if enabled { self.warmth(id) } else { 0.0 }, enabled && self.is_pressed(id));
         let (back, ink) = match look {
-            Look::Primary => (Some(if down { t.muted } else if hot { t.second } else { t.text }), t.surface),
-            Look::Raised => (Some(if hot && !down { t.hover } else { t.raised }), t.text),
-            Look::Quiet => (if down { Some(t.raised) } else if hot { Some(t.hover) } else { None }, if hot { t.text } else { t.second }),
+            Look::Primary => (Some(if down { t.muted } else { t.text.mix(t.second, warm) }), t.surface),
+            Look::Raised => (Some(if down { t.raised } else { t.raised.mix(t.hover, warm) }), t.text),
+            Look::Quiet => (if down { Some(t.raised) } else if warm > 0.0 { Some(t.hover.alpha(warm)) } else { None }, t.second.mix(t.text, warm)),
         };
         if let Some(b) = back { p.round(r, 6.0, b); }
         let ink = if enabled { ink } else { t.muted.alpha(0.45) };
@@ -237,9 +329,10 @@ impl Controls {
         let t = p.theme;
         let r = Rect::new(row.right() - 40.0, row.y + (row.h - 20.0) / 2.0, 40.0, 20.0);
         self.add(id, row, "");
-        if on { p.round(r, 10.0, t.text); } else { p.outline(r, 10.0, 1.5, if self.is_hot(id) { t.second } else { t.muted }); }
-        let x = if on { r.right() - 10.0 } else { r.x + 10.0 };
-        p.circle((x, r.y + 10.0), if self.is_hot(id) { 6.5 } else { 6.0 }, if on { t.surface } else { t.second });
+        let (at, warm) = (self.slide(id, on as u32 as f32), self.warmth(id));
+        if at < 1.0 { p.outline(r, 10.0, 1.5, t.muted.mix(t.second, warm)); }
+        if at > 0.0 { p.round(r, 10.0, t.text.alpha(at)); }
+        p.circle((r.x + 10.0 + 20.0 * at, r.y + 10.0), 6.0 + at + 0.5 * warm, t.second.mix(t.surface, at)); // dark on light looks smaller, so it grows when on
         self.focus_ring(p, id, r, 10.0);
     }
 
@@ -248,12 +341,13 @@ impl Controls {
         let t = p.theme;
         p.round(r, 6.0, t.canvas);
         let w = r.w / options.len() as f32;
+        let at = r.x + w * self.slide(first, picked as f32);
+        p.round(Rect::new(at, r.y, w, r.h).grow(-2.0), 4.0, if t.dark { t.raised } else { Color::rgb(0xFFFFFF) });
         for (i, o) in options.iter().enumerate() {
             let cell = Rect::new(r.x + w * i as f32, r.y, w, r.h);
             let id = first + i as u32;
             self.add(id, cell, "");
-            if i == picked { p.round(cell.grow(-2.0), 4.0, if t.dark { t.raised } else { Color::rgb(0xFFFFFF) }); }
-            p.text(o, if i == picked { Font::Strong } else { Font::Body }, cell, Align::Center, if i == picked || self.is_hot(id) { t.text } else { t.second });
+            p.text(o, if i == picked { Font::Strong } else { Font::Body }, cell, Align::Center, if i == picked { t.text } else { t.second.mix(t.text, self.warmth(id)) });
             self.focus_ring(p, id, cell.grow(-2.0), 4.0);
         }
     }
@@ -267,13 +361,42 @@ impl Controls {
         let x = (at.x + at.w / 2.0 - w / 2.0).clamp(room.x + 4.0, (room.right() - w - 4.0).max(room.x + 4.0));
         let y = if at.bottom() + 38.0 < room.bottom() { at.bottom() + 10.0 } else { at.y - 38.0 };
         let r = Rect::new(x, y, w, 28.0);
-        p.round(r, 6.0, p.theme.surface);
-        p.outline(r, 6.0, 1.0, p.theme.muted.alpha(0.5));
-        p.text(text, Font::Small, r, Align::Center, p.theme.text);
+        p.faded(self.appear(id), || {
+            p.round(r, 6.0, p.theme.surface);
+            p.outline(r, 6.0, 1.0, p.theme.muted.alpha(0.5));
+            p.text(text, Font::Small, r, Align::Center, p.theme.text);
+        });
     }
 }
 
 // ---- Running things later, outside any window's own message handling ----
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn movement_ends_where_it_should() {
+        let (mut m, t0) = (Motion::default(), Instant::now());
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        m.begin();
+        assert_eq!(m.go(1, 0.0, 0.0, 100.0, at(0), false), (0.0, false)); // at rest when first shown
+        m.begin();
+        assert_eq!(m.go(1, 1.0, 1.0, 100.0, at(5), false), (0.0, true));
+        m.begin();
+        let (half, moving) = m.go(1, 1.0, 1.0, 100.0, at(55), false);
+        assert!(half > 0.5 && half < 1.0 && moving);
+        m.begin();
+        assert_eq!(m.go(1, 0.0, 0.0, 100.0, at(55), false), (half, true)); // turning back starts from where it was
+        m.begin();
+        assert_eq!(m.go(1, 0.0, 0.0, 100.0, at(200), false), (0.0, false));
+        assert_eq!(m.go(1, 1.0, 1.0, 100.0, at(200), true), (1.0, false)); // without animations it jumps
+        m.begin();
+        m.begin();
+        assert_eq!(m.go(1, 0.0, 0.0, 100.0, at(201), false), (0.0, false)); // hidden for a while: no leftovers
+    }
+}
 
 type Job = Box<dyn FnOnce()>;
 

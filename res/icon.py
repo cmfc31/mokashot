@@ -1,35 +1,32 @@
-"""Draws app.ico: an amber strip of frames running off the bottom of a graphite tile."""
-import struct, zlib, os
+"""Draws app.ico: a two-tone coffee bean on a latte tile. PREVIEW=path also saves the largest size as a PNG."""
+import struct, zlib, math, os
+TILE, LIGHT, DARK = (0xF6, 0xE4, 0xC8), (0x6B, 0x3E, 0x26), (0x4A, 0x26, 0x18)
+TURN = math.radians(35)
 def draw(n):
-    # Small sizes get a simpler, heavier version of the mark.
-    small = n <= 24
-    ss = 4 if n > 64 else 8
-    pad, rad = (0.0, 0.2) if small else (0.04, 0.2)
-    w = 0.44 if small else 0.38
-    top, gap = (0.17, 0.09) if small else (0.18, 0.055)
-    frame = 0.27 if small else 0.25
+    # Small sizes fill the whole square, and the smallest gets a bigger bean with a wider cut.
+    pad = 0 if n <= 24 else .04
+    wide, tall, bend, cut = (.275, .394, .05, .081) if n <= 16 else (.25, .36, .06, .055)
+    cover = lambda d: max(0, min(1, .5 - d * n))  # how much of a pixel lies inside an edge d away
     def tile(x, y):
-        a, b = max(pad + rad - x, x - (1 - pad - rad), 0), max(pad + rad - y, y - (1 - pad - rad), 0)
-        return pad <= x <= 1 - pad and pad <= y <= 1 - pad and a * a + b * b <= rad * rad
-    def strip(x, y):
-        if abs(x - .5) > w / 2 or y < top: return False
-        k, r = divmod(y - top, frame + gap)
-        if r > frame: return False
-        c = .035 if not small else 0  # frame corners
-        dx, dy = max(abs(x - .5) - (w / 2 - c), 0), max(abs(r - frame / 2) - (frame / 2 - c), 0)
-        return dx * dx + dy * dy <= c * c + 1e-9
+        r = .2; a, b = abs(x - .5) - .5 + pad + r, abs(y - .5) - .5 + pad + r
+        return math.hypot(max(a, 0), max(b, 0)) + min(max(a, b), 0) - r
+    def bean(x, y):
+        x -= .5; y -= .5
+        u, v = x * math.cos(TURN) + y * math.sin(TURN), y * math.cos(TURN) - x * math.sin(TURN)
+        q, g = math.hypot(u / wide, v / tall), math.hypot(u / wide ** 2, v / tall ** 2)
+        t = math.pi * v / tall
+        side = (u - bend * math.sin(t)) / math.hypot(1, bend * math.pi / tall * math.cos(t))
+        return q * (q - 1) / g if g else -wide, side
     out = bytearray()
     for py in range(n):
         out.append(0)
         for px in range(n):
-            t = a = 0
-            for i in range(ss):
-                for j in range(ss):
-                    x, y = (px + (i + .5) / ss) / n, (py + (j + .5) / ss) / n
-                    if tile(x, y): t += 1; a += strip(x, y)
-            if not t: out += b'\0\0\0\0'; continue
-            m = a / t
-            out += bytes(round(d + (l - d) * m) for d, l in zip((0x2B, 0x2C, 0x2F), (0xF0, 0xB4, 0x41))) + bytes([round(255 * t / ss / ss)])
+            x, y = (px + .5) / n, (py + .5) / n
+            edge, side = bean(x, y)
+            c = TILE
+            for color, d in ((LIGHT, cut / 2 + side), (DARK, cut / 2 - side)):
+                m = cover(max(edge, d)); c = [p + (q - p) * m for p, q in zip(c, color)]
+            out += bytes(round(v) for v in c) + bytes([round(255 * cover(tile(x, y)))])
     ch = lambda k, d: struct.pack('>I', len(d)) + k + d + struct.pack('>I', zlib.crc32(k + d))
     return b'\x89PNG\r\n\x1a\n' + ch(b'IHDR', struct.pack('>IIBBBBB', n, n, 8, 6, 0, 0, 0)) + ch(b'IDAT', zlib.compress(bytes(out), 9)) + ch(b'IEND', b'')
 sizes = [16, 20, 24, 32, 40, 48, 64, 256]

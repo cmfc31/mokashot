@@ -191,7 +191,7 @@ impl Handler for Tray {
                 _ => {}
             },
             WM_CLOSE => ui::later(0, quit), // from the installer
-            WM_SETTINGCHANGE => { dark_menus(); return None; }
+            WM_SETTINGCHANGE => { style_menus(); return None; }
             m if m == self.restarted => notify(NIM_ADD, None), // Explorer came back after a crash
             _ => return None,
         }
@@ -203,17 +203,24 @@ fn reveal(p: &Path) {
     unsafe { ShellExecuteW(None, w!("open"), w!("explorer.exe"), &HSTRING::from(format!("/select,\"{}\"", p.display())), None, SW_SHOWNORMAL); }
 }
 
-/// Lets popup menus follow the Windows app theme.
-fn dark_menus() {
+/// Gives popup menus the same theme as the windows.
+fn style_menus() {
+    let mode = if gfx::theme().dark { 2 } else { 3 }; // force dark, force light
     unsafe {
         let Ok(ux) = LoadLibraryW(w!("uxtheme.dll")) else { return };
-        if let Some(f) = GetProcAddress(ux, PCSTR(135 as *const u8)) { std::mem::transmute::<_, extern "system" fn(i32) -> i32>(f)(1); }
+        if let Some(f) = GetProcAddress(ux, PCSTR(135 as *const u8)) { std::mem::transmute::<_, extern "system" fn(i32) -> i32>(f)(mode); }
         if let Some(f) = GetProcAddress(ux, PCSTR(136 as *const u8)) { std::mem::transmute::<_, extern "system" fn()>(f)(); }
     }
 }
 
+/// Every open window and the menus take on the theme just picked.
+pub fn theme_changed() {
+    style_menus();
+    ui::restyle_all();
+}
+
 pub fn run() {
-    dark_menus();
+    style_menus();
     let restarted = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
     let h = ui::create("Mokashot", WS_POPUP, WS_EX_TOOLWINDOW, IRect::default(), Box::new(Tray { restarted }));
     HWND_TRAY.set(h.0 as isize);

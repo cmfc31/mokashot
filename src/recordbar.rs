@@ -47,7 +47,7 @@ struct Bar {
 pub fn open(area: IRect, done: impl FnOnce(Option<PathBuf>) + 'static) -> HWND {
     let bar = Bar {
         area, stage: Stage::Ready, recorder: Default::default(), outcome: Default::default(), note: String::new(), clock: "00:00".into(), paused: false,
-        surface: None, controls: Controls::default(), outline: Outline::new(area, AMBER), done: Some(Box::new(done)),
+        surface: None, controls: Controls::still(), outline: Outline::new(area, ACCENT), done: Some(Box::new(done)),
     };
     let hwnd = ui::create("Mokashot recording", WS_POPUP, ui::FLOATING, IRect::new(area.x, area.y, 10, 10), Box::new(bar));
     ui::style_floating(hwnd);
@@ -110,7 +110,7 @@ impl Bar {
         match outcome {
             Ok(None) if self.stage != Stage::Working("Discarding") => {
                 self.stage = Stage::Live;
-                self.outline.set(if self.is_paused() { theme().muted } else { theme().record });
+                self.outline.set(if self.is_paused() { theme().muted } else { ALERT });
                 self.tick(hwnd);
             }
             Ok(path) => self.end(hwnd, path),

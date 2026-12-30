@@ -182,7 +182,7 @@ pub fn open(area: IRect, auto: bool, done: impl FnOnce(Option<Image>) + 'static)
     let Ok(eye) = Grabber::new(area) else { return done(None) };
     let shared = Arc::new(Shared::default());
     shared.auto.store(auto, Relaxed);
-    let panel = Panel { shared: shared.clone(), surface: None, controls: Controls::default(), cancelled: false, done: Some(Box::new(done)), automatic: auto, outline: Outline::new(area, AMBER) };
+    let panel = Panel { shared: shared.clone(), surface: None, controls: Controls::still(), cancelled: false, done: Some(Box::new(done)), automatic: auto, outline: Outline::new(area, ACCENT) };
     let hwnd = ui::create("Mokashot scrolling capture", WS_POPUP, ui::FLOATING, IRect::new(area.x, area.y, 10, 10), Box::new(panel));
     ui::style_floating(hwnd);
     let s = ui::scale(hwnd);
@@ -218,7 +218,7 @@ impl Panel {
                     let r = Rect::new(bay.x, bay.y, bay.w, h.min(bay.h));
                     p.pixels(&i.px, i.w, i.h, r, true);
                     // Where new rows are being added.
-                    if r.bottom() < bay.bottom() - 1.0 { p.fill(Rect::new(r.x, r.bottom(), r.w, 2.0), AMBER); }
+                    if r.bottom() < bay.bottom() - 1.0 { p.fill(Rect::new(r.x, r.bottom(), r.w, 2.0), ACCENT); }
                 }
             }
             let note = *s.note.lock().unwrap();
@@ -256,7 +256,7 @@ impl Handler for Panel {
             WM_ERASEBKGND => return Some(1),
             WM_MOUSEACTIVATE => return Some(MA_NOACTIVATE as isize),
             CHANGED => {
-                self.outline.set(if self.shared.lost.load(Relaxed) { theme().record } else { AMBER });
+                self.outline.set(if self.shared.lost.load(Relaxed) { ALERT } else { ACCENT });
                 ui::redraw(hwnd);
                 return Some(0);
             }

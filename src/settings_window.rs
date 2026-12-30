@@ -2,7 +2,7 @@
 
 use crate::gfx::*;
 use crate::image::IRect;
-use crate::settings::{self, Format, Settings};
+use crate::settings::{self, Format, Settings, Theme};
 use crate::ui::{self, Controls, Handler, Look};
 use crate::{app, audio, record};
 use std::path::{Path, PathBuf};
@@ -25,6 +25,7 @@ const AUTO: u32 = 21;
 const OCR: u32 = 22;
 const IMAGES: u32 = 23;
 const VIDEOS: u32 = 24;
+const CLOSE_AFTER: u32 = 25;
 const FORMAT: u32 = 30;
 const FPS: u32 = 32;
 const SYSTEM: u32 = 34;
@@ -32,6 +33,8 @@ const MIC: u32 = 35;
 const DEVICE: u32 = 36;
 const STARTUP: u32 = 40;
 const OPEN_FOLDER: u32 = 41;
+const THEME: u32 = 50;
+const THEMES: [Theme; 3] = [Theme::Windows, Theme::Light, Theme::Dark];
 
 struct SettingsWindow { page: usize, listening: Option<usize>, refused: Option<usize>, surface: Option<Surface>, controls: Controls }
 
@@ -109,12 +112,14 @@ impl SettingsWindow {
             1..=4 => self.page = (id - PAGE) as usize,
             _ if (KEYS..KEYS + 3).contains(&id) => { let i = (id - KEYS) as usize; self.listen(hwnd, if self.listening == Some(i) { None } else { Some(i) }); }
             COPY_AFTER => self.change(|s| s.copy_after_capture ^= true),
+            CLOSE_AFTER => self.change(|s| s.close_after_copy ^= true),
             AUTO => self.change(|s| s.auto_scroll ^= true),
             OCR => self.change(|s| s.ocr ^= true),
             SYSTEM => self.change(|s| s.system_sound ^= true),
             MIC => self.change(|s| s.microphone ^= true),
             30 | 31 => self.change(|s| s.format = if id == FORMAT { Format::Mp4 } else { Format::WebM }),
             32 | 33 => self.change(|s| s.fps = if id == FPS { 30 } else { 60 }),
+            50..=52 => { self.change(|s| s.theme = THEMES[(id - THEME) as usize]); app::theme_changed(); }
             STARTUP => settings::start_with_windows(if settings::startup_command().is_some() { None } else { std::env::current_exe().ok() }.as_deref()),
             OPEN_FOLDER => app::show_folder(&settings::program_folder()),
             IMAGES | VIDEOS => ui::later(0, move || {
@@ -181,7 +186,7 @@ impl SettingsWindow {
             let id = PAGE + i as u32;
             let on = i == self.page;
             c.button(p, id, r, if on { Look::Raised } else { Look::Quiet }, None, "", "", true);
-            p.text(name, if on { Font::Strong } else { Font::Body }, Rect::new(r.x + 12.0, r.y, r.w, r.h), Align::Left, if on || c.is_hot(id) { t.text } else { t.second });
+            p.text(name, if on { Font::Strong } else { Font::Body }, Rect::new(r.x + 12.0, r.y, r.w, r.h), Align::Left, if on { t.text } else { t.second.mix(t.text, c.warmth(id)) });
         }
         p.text(PAGES[self.page], Font::Title, Rect::new(NAV + 32.0, 24.0, 300.0, 28.0), Align::Left, t.text);
         let switch = |i: usize, id: u32, title: &str, note: &str, on: bool| { let r = self.label(p, i, title, note); c.switch(p, id, r, on); };
@@ -202,8 +207,9 @@ impl SettingsWindow {
             1 => {
                 self.folder(p, 0, IMAGES, "Save captures in", &s.image_folder);
                 switch(1, COPY_AFTER, "Copy each capture", "A new capture is ready to paste right away", s.copy_after_capture);
-                switch(2, AUTO, "Scroll automatically", "Goes down to the end by itself. When off, you scroll", s.auto_scroll);
-                switch(3, OCR, "Text recognition", "Adds Copy text and Copy JSON to the editor. Runs on this computer", s.ocr);
+                switch(2, CLOSE_AFTER, "Close after copying", "The editor closes when you press Copy or Ctrl+C", s.close_after_copy);
+                switch(3, AUTO, "Scroll automatically", "Goes down to the end by itself. When off, you scroll", s.auto_scroll);
+                switch(4, OCR, "Text recognition", "Adds Copy text to the editor. Runs on this computer", s.ocr);
             }
             2 => {
                 self.folder(p, 0, VIDEOS, "Save recordings in", &s.video_folder);
@@ -224,8 +230,10 @@ impl SettingsWindow {
                 if record::ffmpeg().is_none() { p.text("Recording needs ffmpeg.exe next to Mokashot.exe or on the PATH.", Font::Small, Rect::new(r.x, r.y + 4.0, r.w, 20.0), Align::Left, t.record); }
             }
             _ => {
-                switch(0, STARTUP, "Start with Windows", "Waits in the tray until a shortcut is pressed", settings::startup_command().is_some());
-                let r = self.label(p, 1, "Program folder", concat!("Version ", env!("CARGO_PKG_VERSION"), ". Settings are kept here too"));
+                let r = self.label(p, 0, "Theme", if s.theme == Theme::Windows { "Follows light or dark in Windows" } else { "" });
+                c.choice(p, THEME, Rect::new(r.right() - 240.0, r.y + 12.0, 240.0, 32.0), &["Windows", "Light", "Dark"], THEMES.iter().position(|t| *t == s.theme).unwrap_or(0));
+                switch(1, STARTUP, "Start with Windows", "Waits in the tray until a shortcut is pressed", settings::startup_command().is_some());
+                let r = self.label(p, 2, "Program folder", concat!("Version ", env!("CARGO_PKG_VERSION"), ". Settings are kept here too"));
                 c.button(p, OPEN_FOLDER, Rect::new(r.right() - 76.0, r.y + 12.0, 76.0, 32.0), Look::Raised, None, "Open", "", true);
             }
         }
@@ -239,7 +247,7 @@ impl SettingsWindow {
         let total = widths.iter().sum::<f32>() + 4.0 * (parts.len() - 1) as f32;
         let area = Rect::new(row.right() - total, row.y + 14.0, total, 28.0);
         self.controls.button(p, id, area.grow(4.0), Look::Quiet, None, "", "", true);
-        if listening { p.outline(area.grow(4.0), 7.0, 1.5, AMBER); }
+        if listening { p.outline(area.grow(4.0), 7.0, 1.5, t.text); }
         let mut x = area.x;
         for (k, w) in parts.iter().zip(widths) {
             let r = Rect::new(x, area.y, w, 27.0);

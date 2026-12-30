@@ -4,25 +4,21 @@
 
 # Mokashot
 
-**Scrolling screenshots, an editor and screen recording for Windows, made in Rust.**
+**A quick screenshot and video recording utility for Windows, with static and scrolling screenshots.**
 
-One small native program with no watermark, no account and no Electron.
+One small native program made in Rust. No watermark, no account, no Electron.
 
-[**Download the installer**](https://github.com/cmfc31/mokashot/releases/latest) · [Shortcuts](#shortcuts) · [Build it yourself](#build-it-yourself)
+[**Download the installer**](https://github.com/cmfc31/mokashot/releases/latest) · [Install](#install) · [Editor](#editor) · [Shortcuts](#shortcuts)
 
 </div>
 
 ![Scrolling a list by hand while Mokashot stitches it into one tall picture, then opening it in the editor](docs/scrolling-capture.gif)
 
-## What it does
-
-- **Scrolling capture.** Drag over the part that scrolls, even a list inside a page, and scroll it yourself. Stop wherever you like.
 - **Screenshots.** Drag an area or click a window.
-- **Editor.** Crop, arrows, boxes, text, highlights, and a tool that hides private details.
-- **Recording.** MP4 or WebM at 30 or 60 fps, with system sound, microphone and pause.
-- **Text recognition.** Optional. Uses the engine built into Windows and stays on your computer.
-
-![The editor with an arrow, a box, a note and a hidden menu entry](docs/editor.png)
+- **Scrolling screenshots.** Drag over the part that scrolls, even a list inside a page, and scroll it yourself. Stop wherever you like.
+- **Video.** Record any area as MP4 or WebM at 30 or 60 fps, with system sound, microphone and pause.
+- **Editor.** Mark up, crop and hide private details. Everything you add stays editable.
+- **Text recognition.** Optional. It uses the engine built into Windows and stays on your computer.
 
 ## Install
 
@@ -40,15 +36,28 @@ To remove Mokashot, use **Installed apps** in Windows Settings. Your captures an
 
 It is made and tested on Windows 11. If something breaks on your setup, please [open an issue](https://github.com/cmfc31/mokashot/issues).
 
+## Editor
+
+![Setting the thickness of an arrow and drawing it, adding a note, then changing the color, wording and position of both](docs/editing.gif)
+
+Arrows, lines, boxes, pen, text, highlights and hidden areas can all be changed until you close the editor:
+
+- **Move or resize:** click an item, then drag it or its handles.
+- **Thickness and font size:** hold <kbd>Shift</kbd> and turn the wheel, before or after you add something. The pointer shows the size.
+- **Color:** six ready ones, or any color you like.
+- **Text:** click it, then click again to retype it. Drag its dashed border to move it while typing.
+
+**Copy** puts the picture on the clipboard and closes the editor, so you can paste right away. It doesn't save a file; press **Save** for that. To keep the editor open, turn off **Close after copying** in Settings.
+
 ## Shortcuts
 
 | Shortcut | Does |
 | --- | --- |
 | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>S</kbd> | Screenshot |
-| <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>L</kbd> | Scrolling capture. Press Done or <kbd>Enter</kbd> when you have enough |
+| <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>L</kbd> | Scrolling screenshot. Press Done or <kbd>Enter</kbd> when you have enough |
 | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>R</kbd> | Record. Press again to start, and again to stop |
 
-You can change them in Settings.
+You can change them in Settings, along with the theme, folders, sound, format and frame rate.
 
 <details>
 <summary>Editor shortcuts</summary>
@@ -60,9 +69,12 @@ You can change them in Settings.
 | B | Box | P | Pen |
 | T | Text | H | Highlight |
 | X | Hide | Delete | Remove the selected drawing |
+| Enter, F2 | Retype the selected text | Arrow keys | Move the selected drawing |
 | Ctrl+C | Copy | Ctrl+S | Save |
 | Ctrl+Z, Ctrl+Y | Undo, redo | Ctrl+wheel | Zoom |
-| Ctrl+0, Ctrl+1 | Fit, actual size | Shift while drawing | Straight lines, squares |
+| Ctrl+0, Ctrl+1 | Fit, actual size | Ctrl+plus, Ctrl+minus | Zoom in, out |
+| Shift while drawing | Straight lines, squares | Shift+wheel | Font size, thickness |
+| Ctrl+drag on a text | Move it, even while typing | Double-click while typing | Select a word |
 
 </details>
 
@@ -82,12 +94,10 @@ You can change them in Settings.
     Mokashot --scroll x,y,w,h out.png             (by itself, to the end)
     Mokashot --scroll-by-hand x,y,w,h out.png
     Mokashot --record x,y,w,h seconds out.mp4     (or out.webm)
-    Mokashot --ocr in.png out.json
+    Mokashot --ocr in.png out.txt
     Mokashot --edit in.png
 
 </details>
-
-![Recording settings](docs/settings.png)
 
 ## Build it yourself
 
@@ -108,11 +118,11 @@ It is written in Rust on plain Win32, Direct2D and DirectWrite through the [`win
 - `picker.rs` area selection; `app.rs` tray, shortcuts, menu
 - `recordbar.rs` recording bar; `record.rs` drives ffmpeg; `audio.rs` system sound and microphone
 - `editor.rs` editor; `shapes.rs` drawings, undo, export; `ocr.rs` text recognition
-- `gfx.rs` colours, text and icons; `ui.rs` windows and controls; `image.rs` pixels, files, clipboard
+- `gfx.rs` colors, text and icons; `ui.rs` windows and controls; `image.rs` pixels, files, clipboard
 - `setup.rs` installer and uninstaller; `settings.rs`, `settings_window.rs` settings
 - `tests\sync.py` measures sound against picture in real recordings and is run by hand; `res\icon.py` draws the icon
 
-`MOKASHOT_THEME` set to `light` or `dark` overrides the Windows theme, and `MOKASHOT_SHOW_BARS` lets the program's own bars show up in captures. After a crash, `%TEMP%\Mokashot-error.txt` says where it happened.
+`MOKASHOT_THEME` set to `light` or `dark` overrides the theme, and `MOKASHOT_SHOW_BARS` lets the program's own bars show up in captures. After a crash, `%TEMP%\Mokashot-error.txt` says where it happened.
 
 </details>
 

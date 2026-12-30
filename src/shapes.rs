@@ -14,12 +14,12 @@ pub enum Kind { Arrow, Line, Box, Pen, Text, Highlight, Hide }
 struct Tiles { area: IRect, of: *const Image, px: Vec<u32>, w: usize, h: usize, tile: usize }
 
 /// Positions are in image pixels. `a` and `b` are the ends of a line or the corners of a box;
-/// text starts at `a`; a pen stroke uses `points`.
-pub struct Shape { pub kind: Kind, pub color: Color, pub size: f32, pub a: P, pub b: P, pub points: Vec<P>, pub text: String, tiles: RefCell<Option<Tiles>> }
+/// text starts at `a` and can have an outline around its letters; a pen stroke uses `points`.
+pub struct Shape { pub kind: Kind, pub color: Color, pub size: f32, pub a: P, pub b: P, pub points: Vec<P>, pub text: String, pub outlined: bool, tiles: RefCell<Option<Tiles>> }
 
 impl Clone for Shape {
     fn clone(&self) -> Self {
-        Shape { kind: self.kind, color: self.color, size: self.size, a: self.a, b: self.b, points: self.points.clone(), text: self.text.clone(), tiles: RefCell::new(None) }
+        Shape { kind: self.kind, color: self.color, size: self.size, a: self.a, b: self.b, points: self.points.clone(), text: self.text.clone(), outlined: self.outlined, tiles: RefCell::new(None) }
     }
 }
 
@@ -30,9 +30,17 @@ fn distance(p: P, a: P, b: P) -> f32 {
     (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
 }
 
+/// Draws text a little way off in every direction, which leaves an edge once the text itself is on top.
+pub fn outline_text(p: &Painter, layout: &IDWriteTextLayout, at: P, far: f32, c: Color) {
+    for i in 0..16 {
+        let (sin, cos) = (i as f32 * std::f32::consts::TAU / 16.0).sin_cos();
+        p.layout(layout, (at.0 + cos * far, at.1 + sin * far), c);
+    }
+}
+
 impl Shape {
     pub fn new(kind: Kind, color: Color, size: f32, at: P) -> Shape {
-        Shape { kind, color, size, a: at, b: at, points: if kind == Kind::Pen { vec![at] } else { vec![] }, text: String::new(), tiles: RefCell::new(None) }
+        Shape { kind, color, size, a: at, b: at, points: if kind == Kind::Pen { vec![at] } else { vec![] }, text: String::new(), outlined: false, tiles: RefCell::new(None) }
     }
 
     pub fn is_line(&self) -> bool { matches!(self.kind, Kind::Arrow | Kind::Line) }
@@ -40,6 +48,30 @@ impl Shape {
     pub fn area(&self) -> Rect { Rect::between(self.a, self.b) }
 
     pub fn text_layout(&self) -> IDWriteTextLayout { text_layout(&self.text, &note_format(self.size), 100_000.0) }
+
+    /// Where in the text, in bytes, a click at this point belongs.
+    pub fn caret_at(&self, p: P) -> usize {
+        let (mut after, mut inside, mut m) = (windows::core::BOOL(0), windows::core::BOOL(0), DWRITE_HIT_TEST_METRICS::default());
+        if unsafe { self.text_layout().HitTestPoint(p.0 - self.a.0, p.1 - self.a.1, &mut after, &mut inside, &mut m) }.is_err() { return self.text.len(); }
+        let mut units = 0;
+        for (i, c) in self.text.char_indices() {
+            if units >= m.textPosition && (!after.as_bool() || c == '\n' || units >= m.textPosition + m.length) { return i; }
+            units += c.len_utf16() as u32;
+        }
+        self.text.len()
+    }
+
+    /// The areas behind some of the letters, given in bytes; one for each line they are on.
+    pub fn text_areas(&self, part: std::ops::Range<usize>) -> Vec<Rect> {
+        let units = |to: usize| self.text[..to].encode_utf16().count() as u32;
+        let (from, to) = (units(part.start), units(part.end));
+        let (mut found, mut n) = (vec![DWRITE_HIT_TEST_METRICS::default(); self.text.len() + 1], 0);
+        unsafe { let _ = self.text_layout().HitTestTextRange(from, to - from, self.a.0, self.a.1, Some(&mut found), &mut n); }
+        found.iter().take(n as usize).map(|m| Rect::new(m.left, m.top, m.width.max(3.0), m.height)).collect()
+    }
+
+    /// How far an outline reaches around the letters.
+    fn edge(&self) -> f32 { (self.size / 12.0).clamp(1.5, 6.0) }
 
     pub fn bounds(&self) -> Rect {
         match self.kind {
@@ -101,14 +133,8 @@ impl Shape {
             Kind::Box => p.frame(self.area(), self.size, self.color),
             Kind::Highlight => p.fill(self.area(), self.color.alpha(0.38)),
             Kind::Text => {
-                // A thin contrasting edge keeps notes readable on top of a busy page.
                 let layout = self.text_layout();
-                let edge = if self.color.brightness() > 0.55 { Color::rgb(0x1C1D1F) } else { Color::rgb(0xFFFFFF) };
-                let far = (self.size / 12.0).max(1.5);
-                for i in 0..12 {
-                    let (sin, cos) = (i as f32 * std::f32::consts::TAU / 12.0).sin_cos();
-                    p.layout(&layout, (self.a.0 + cos * far, self.a.1 + sin * far), edge);
-                }
+                if self.outlined { outline_text(p, &layout, self.a, self.edge(), self.color.contrast()); }
                 p.layout(&layout, self.a, self.color);
             }
             Kind::Hide => self.draw_tiles(p, image),
@@ -183,7 +209,7 @@ impl Document {
             let n = band.min(out.h - top) * out.w;
             let here = Rect::new(0.0, top as f32, out.w as f32, band as f32);
             // Bands nothing is drawn on are left exactly as captured.
-            let on: Vec<&Shape> = self.shapes.iter().filter(|s| { let b = s.bounds().grow(2.0); b.bottom() > here.y && b.y < here.bottom() }).collect();
+            let on: Vec<&Shape> = self.shapes.iter().filter(|s| { let b = s.bounds().grow(2.0 + s.edge()); b.bottom() > here.y && b.y < here.bottom() }).collect();
             if on.is_empty() { continue; }
             let at = top * out.w;
             s.dib.pixels_mut()[..n].copy_from_slice(&out.px[at..at + n]);
@@ -235,6 +261,24 @@ mod tests {
         colors.dedup();
         assert!(colors.len() <= 4, "{colors:?}");
         for y in 20..34 { assert!((10..24).all(|x| (out.px[y * 300 + x] ^ out.px[20 * 300 + 10]) & 0xFF_FFFF == 0)); }
+    }
+
+    #[test]
+    fn a_click_lands_between_the_letters_it_points_at() {
+        let mut s = shape(Kind::Text, (40.0, 30.0), (40.0, 30.0));
+        (s.text, s.size) = ("h\u{e9}llo w\n\u{1F600}rld".into(), 28.0);
+        let places: Vec<usize> = s.text.char_indices().map(|c| c.0).chain([s.text.len()]).collect();
+        for at in places {
+            let units = s.text[..at].encode_utf16().count() as u32;
+            let (mut x, mut y, mut m) = (0.0, 0.0, DWRITE_HIT_TEST_METRICS::default());
+            unsafe { s.text_layout().HitTestTextPosition(units, false, &mut x, &mut y, &mut m).unwrap(); }
+            for near in [-1.0, 1.0] {
+                if at == 0 && near < 0.0 { continue; }
+                assert_eq!(s.caret_at((40.0 + x + near, 30.0 + y + m.height / 2.0)), at, "{at} {near}");
+            }
+        }
+        assert_eq!(s.caret_at((0.0, 40.0)), 0);
+        assert_eq!(s.caret_at((900.0, 900.0)), s.text.len());
     }
 
     #[test]

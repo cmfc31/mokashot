@@ -2,7 +2,8 @@
 //! Software keeps the graphics driver out of the process, which is most of a small app's memory.
 
 use crate::image::Dib;
-use std::cell::RefCell;
+use crate::settings;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use windows::core::{w, Interface, Result};
 use windows::Win32::Foundation::RECT;
@@ -35,18 +36,29 @@ pub struct Color(pub u32);
 impl Color {
     pub const fn rgb(v: u32) -> Color { Color(0xFF00_0000 | v) }
     pub fn alpha(self, a: f32) -> Color { Color((self.0 & 0xFF_FFFF) | ((a * 255.0) as u32) << 24) }
+    /// From this color to another; `t` runs from 0 to 1.
+    pub fn mix(self, to: Color, t: f32) -> Color {
+        let part = |s: u32| { let (a, b) = ((self.0 >> s & 255) as f32, (to.0 >> s & 255) as f32); ((a + (b - a) * t).round() as u32) << s };
+        Color(part(0) | part(8) | part(16) | part(24))
+    }
     pub fn brightness(self) -> f32 {
         let c = |s: u32| ((self.0 >> s) & 255) as f32 / 255.0;
         c(16) * 0.3 + c(8) * 0.59 + c(0) * 0.11
     }
+    /// Dark or white, whichever stands out against this color.
+    pub fn contrast(self) -> Color { if self.brightness() > 0.55 { Color::rgb(0x1C1D1F) } else { Color::rgb(0xFFFFFF) } }
+
+    /// Whether two colors are hard to tell apart.
+    pub fn is_close(self, other: Color) -> bool { [16, 8, 0].iter().all(|s| ((self.0 >> s) & 255).abs_diff((other.0 >> s) & 255) < 40) }
+
     fn d2d(self) -> D2D1_COLOR_F {
         let c = |s: u32| ((self.0 >> s) & 255) as f32 / 255.0;
         D2D1_COLOR_F { r: c(16), g: c(8), b: c(0), a: c(24) }
     }
 }
 
-/// Neutral greys stay out of the way of the capture. The one accent, the amber of film edge
-/// markings, always marks what will be kept: the capture frame, the crop, the selection.
+/// Neutral greys stay out of the way of the capture. The one accent, an orange,
+/// only marks the part of the screen being captured or recorded.
 pub struct Theme {
     pub dark: bool,
     pub surface: Color,
@@ -57,30 +69,33 @@ pub struct Theme {
     pub text: Color,
     pub second: Color,
     pub muted: Color,
-    pub accent_ink: Color,
     pub record: Color,
 }
 
-pub const AMBER: Color = Color::rgb(0xF0B441);
+pub const ACCENT: Color = Color::rgb(0xEB5E0B);
+/// The capture frame while recording or when scrolling lost its place: a red that can't be taken for the accent.
+pub const ALERT: Color = Color::rgb(0xE6003C);
 
 const DARK: Theme = Theme {
     dark: true,
     surface: Color::rgb(0x252628), canvas: Color::rgb(0x18191A), raised: Color::rgb(0x34363A), hover: Color::rgb(0x2E3033),
     line: Color(0x1AFF_FFFF), text: Color::rgb(0xEEEEF0), second: Color::rgb(0xB4B6BB), muted: Color::rgb(0x8B8E95),
-    accent_ink: AMBER, record: Color::rgb(0xF0555A),
+    record: Color::rgb(0xF0555A),
 };
 
 const LIGHT: Theme = Theme {
     dark: false,
     surface: Color::rgb(0xF8F8F9), canvas: Color::rgb(0xDFE0E3), raised: Color::rgb(0xE3E4E7), hover: Color::rgb(0xEDEEF0),
     line: Color(0x1F00_0000), text: Color::rgb(0x1D1E20), second: Color::rgb(0x505358), muted: Color::rgb(0x686B72),
-    accent_ink: Color::rgb(0x8F5E00), record: Color::rgb(0xCF3038),
+    record: Color::rgb(0xCF3038),
 };
 
 pub fn theme() -> &'static Theme {
-    let light = match std::env::var("MOKASHOT_THEME").as_deref() {
-        Ok("light") => true,
-        Ok("dark") => false,
+    let light = match (std::env::var("MOKASHOT_THEME").as_deref(), settings::theme()) {
+        (Ok("light"), _) => true,
+        (Ok("dark"), _) => false,
+        (_, settings::Theme::Light) => true,
+        (_, settings::Theme::Dark) => false,
         _ => {
             let mut v = 0u32;
             let mut n = 4u32;
@@ -105,16 +120,17 @@ struct Factories {
     dwrite: IDWriteFactory,
     fonts: HashMap<(Font, u32), IDWriteTextFormat>,
     round: ID2D1StrokeStyle,
+    dashed: ID2D1StrokeStyle,
 }
 
 thread_local! { static FACTORIES: RefCell<Option<Factories>> = const { RefCell::new(None) }; }
 
-fn stroke_style(f: &ID2D1Factory) -> Result<ID2D1StrokeStyle> {
+fn stroke_style(f: &ID2D1Factory, dashes: Option<&[f32]>) -> Result<ID2D1StrokeStyle> {
     let p = D2D1_STROKE_STYLE_PROPERTIES {
         startCap: D2D1_CAP_STYLE_ROUND, endCap: D2D1_CAP_STYLE_ROUND, dashCap: D2D1_CAP_STYLE_FLAT, lineJoin: D2D1_LINE_JOIN_ROUND,
-        miterLimit: 10.0, dashStyle: D2D1_DASH_STYLE_SOLID, dashOffset: 0.0,
+        miterLimit: 10.0, dashStyle: if dashes.is_some() { D2D1_DASH_STYLE_CUSTOM } else { D2D1_DASH_STYLE_SOLID }, dashOffset: 0.0,
     };
-    unsafe { f.CreateStrokeStyle(&p, None) }
+    unsafe { f.CreateStrokeStyle(&p, dashes) }
 }
 
 fn with_factories<R>(f: impl FnOnce(&mut Factories) -> R) -> R {
@@ -124,7 +140,8 @@ fn with_factories<R>(f: impl FnOnce(&mut Factories) -> R) -> R {
             Factories {
                 dwrite: DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).expect("DirectWrite"),
                 fonts: HashMap::new(),
-                round: stroke_style(&d2d).unwrap(),
+                round: stroke_style(&d2d, None).unwrap(),
+                dashed: stroke_style(&d2d, Some(&[4.0, 4.0])).unwrap(),
                 d2d,
             }
         });
@@ -194,16 +211,19 @@ impl Surface {
             let base = Matrix3x2 { M11: scale, M12: 0.0, M21: 0.0, M22: scale, M31: 0.0, M32: 0.0 };
             self.rt.SetTransform(&base);
             self.rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-            f(&Painter { rt: self.rt.cast().unwrap(), theme: theme() });
+            f(&Painter { rt: self.rt.cast().unwrap(), theme: theme(), opacity: Cell::new(1.0) });
             let _ = self.rt.EndDraw(None, None);
         }
     }
 }
 
-pub struct Painter { rt: ID2D1RenderTarget, pub theme: &'static Theme }
+pub struct Painter { rt: ID2D1RenderTarget, pub theme: &'static Theme, opacity: Cell<f32> }
 
 impl Painter {
-    fn brush(&self, c: Color) -> ID2D1SolidColorBrush { unsafe { self.rt.CreateSolidColorBrush(&c.d2d(), None).unwrap() } }
+    fn brush(&self, c: Color) -> ID2D1SolidColorBrush { unsafe { self.rt.CreateSolidColorBrush(&D2D1_COLOR_F { a: c.d2d().a * self.opacity.get(), ..c.d2d() }, None).unwrap() } }
+
+    /// Draws shapes and text partly see-through, for things that are fading in.
+    pub fn faded(&self, opacity: f32, f: impl FnOnce()) { let old = self.opacity.replace(opacity); f(); self.opacity.set(old); }
 
     pub fn fill(&self, r: Rect, c: Color) { unsafe { self.rt.FillRectangle(&r.d2d(), &self.brush(c)); } }
 
@@ -215,6 +235,13 @@ impl Painter {
     pub fn outline(&self, r: Rect, radius: f32, width: f32, c: Color) {
         let r = r.grow(-width / 2.0);
         unsafe { self.rt.DrawRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r.d2d(), radiusX: radius, radiusY: radius }, &self.brush(c), width, None); }
+    }
+
+    /// A thin dashed outline just inside the rectangle, in a middle grey that stays quiet on light and dark.
+    pub fn dashes(&self, r: Rect, radius: f32) {
+        let r = Rect::new(r.x.round(), r.y.round(), r.w.round(), r.h.round());
+        let style = with_factories(|f| f.dashed.clone());
+        unsafe { self.rt.DrawRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r.grow(-0.5).d2d(), radiusX: radius, radiusY: radius }, &self.brush(Color(0xD985_888E)), 1.0, &style); }
     }
 
     /// A rectangle outline centred on its edge, with rounded joins.
